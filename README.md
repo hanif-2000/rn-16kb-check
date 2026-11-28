@@ -1,4 +1,14 @@
 # rn-16kb-check
+---
+
+> ### 💼 Built by Hanif Mohammad — React Native & full-stack developer
+> **Top Rated Plus on Upwork · 100% Job Success.** Need a React Native / Expo app built, fixed, or shipped reliably?
+>
+> **[→ Hire me on Upwork](https://www.upwork.com/freelancers/~01b46f78c173c3ba9b)**  ·  **[→ Portfolio](https://hanif-2000.github.io)**
+>
+> Found this tool useful? Please **⭐ the repo** or **[sponsor on GitHub ❤](https://github.com/sponsors/hanif-2000)** — it keeps these tools maintained.
+
+---
 
 Check a React Native Android build for **Google Play's 16 KB page size requirement** — and find out **which npm package** ships each library that fails.
 
