@@ -118,6 +118,16 @@ console.log(summary); // { total, checked, passing, failing, skipped, errors }
 
 For the full background, see Android's guide: [Support 16 KB page sizes](https://developer.android.com/guide/practices/page-sizes).
 
+## Sponsors
+
+This tool is free and MIT-licensed. Sponsorship pays for keeping it up to date with new store rules and new React Native / Expo versions.
+
+**[Become the first sponsor →](https://github.com/sponsors/hanif-2000)**
+
+<!-- sponsors -->
+<!-- Sponsor names and logos are listed here. -->
+<!-- /sponsors -->
+
 ## License
 
 MIT © [Hanif Mohammad](https://hanif-2000.github.io)
