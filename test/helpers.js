@@ -85,3 +85,59 @@ export function makeZip(entries) {
   eocd.writeUInt32LE(offset, 16);
   return Buffer.concat([...locals, cd, eocd]);
 }
+
+/**
+ * Minimal binary AndroidManifest.xml (AXML) with <manifest package="...">.
+ * utf8: string pool encoding; typedOnly: store the value only as a typed string.
+ */
+export function makeAxml({ pkg = 'com.example.app', utf8 = true, typedOnly = false } = {}) {
+  const strings = ['manifest', 'package', pkg];
+  const encoded = strings.map((s) => {
+    if (utf8) {
+      const bytes = Buffer.from(s, 'utf8');
+      return Buffer.concat([Buffer.from([s.length, bytes.length]), bytes, Buffer.from([0])]);
+    }
+    const len = Buffer.alloc(2);
+    len.writeUInt16LE(s.length);
+    return Buffer.concat([len, Buffer.from(s, 'utf16le'), Buffer.alloc(2)]);
+  });
+  const offsets = Buffer.alloc(strings.length * 4);
+  let o = 0;
+  encoded.forEach((e, i) => { offsets.writeUInt32LE(o, i * 4); o += e.length; });
+  let data = Buffer.concat(encoded);
+  if (data.length % 4) data = Buffer.concat([data, Buffer.alloc(4 - (data.length % 4))]);
+
+  const spHeader = Buffer.alloc(0x1c);
+  spHeader.writeUInt16LE(0x0001, 0);
+  spHeader.writeUInt16LE(0x1c, 2);
+  spHeader.writeUInt32LE(0x1c + offsets.length + data.length, 4);
+  spHeader.writeUInt32LE(strings.length, 8);
+  spHeader.writeUInt32LE(utf8 ? 0x100 : 0, 16);
+  spHeader.writeUInt32LE(0x1c + offsets.length, 20);
+  const pool = Buffer.concat([spHeader, offsets, data]);
+
+  const el = Buffer.alloc(0x10 + 0x14 + 0x14);
+  el.writeUInt16LE(0x0102, 0);
+  el.writeUInt16LE(0x10, 2);
+  el.writeUInt32LE(el.length, 4);
+  el.writeUInt32LE(1, 8);
+  el.writeUInt32LE(0xffffffff, 12);
+  el.writeUInt32LE(0xffffffff, 16); // ns
+  el.writeUInt32LE(0, 20); // name = "manifest"
+  el.writeUInt16LE(0x14, 24);
+  el.writeUInt16LE(0x14, 26);
+  el.writeUInt16LE(1, 28);
+  const a = 0x10 + 0x14;
+  el.writeUInt32LE(0xffffffff, a);
+  el.writeUInt32LE(1, a + 4); // "package"
+  el.writeUInt32LE(typedOnly ? 0xffffffff : 2, a + 8);
+  el.writeUInt16LE(8, a + 12);
+  el[a + 15] = 0x03; // TYPE_STRING
+  el.writeUInt32LE(2, a + 16);
+
+  const header = Buffer.alloc(8);
+  header.writeUInt16LE(0x0003, 0);
+  header.writeUInt16LE(8, 2);
+  header.writeUInt32LE(8 + pool.length + el.length, 4);
+  return Buffer.concat([header, pool, el]);
+}
