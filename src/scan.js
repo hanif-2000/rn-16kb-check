@@ -34,12 +34,36 @@ function evaluate(base, buf) {
   return { ...result, status: result.elfAligned && zipOk ? 'ok' : 'fail' };
 }
 
-function scanArchive(file, kind) {
-  const zip = openZip(file);
+// Archives that can hold native libraries.
+const ARCHIVE = /\.(apk|aab|aar|apks|zip)$/i;
+// Containers whose libraries live in nested packages: bundletool's .apks holds
+// split / universal APKs, and a .zip may hold build outputs. Archives nested in
+// an APK, AAB or AAR (e.g. under assets/) are never loaded by the system, so
+// they are not scanned.
+const CONTAINERS = new Set(['apks', 'zip']);
+const NESTED = /\.(apk|aab|aar)$/i;
+
+function scanArchive(source, kind, depth = 0) {
+  const zip = openZip(source);
   const results = [];
   try {
     for (const entry of zip.entries) {
-      if (!entry.name.endsWith('.so') || entry.name.endsWith('/')) continue;
+      if (entry.name.endsWith('/')) continue;
+
+      // An archive inside the archive (e.g. splits/base-arm64_v8a.apk in an .apks).
+      if (CONTAINERS.has(kind) && depth === 0 && NESTED.test(entry.name)) {
+        const innerKind = entry.name.split('.').pop().toLowerCase();
+        try {
+          for (const r of scanArchive(zip.extract(entry), innerKind, depth + 1)) {
+            results.push({ ...r, path: `${entry.name}!/${r.path}` });
+          }
+        } catch (err) {
+          results.push({ file: path.posix.basename(entry.name), path: entry.name, abi: null, status: 'error', error: err.message });
+        }
+        continue;
+      }
+      if (!entry.name.endsWith('.so')) continue;
+
       const base = {
         file: path.posix.basename(entry.name),
         path: entry.name,
@@ -83,8 +107,8 @@ function scanDirectory(dir) {
         if (ent.name.endsWith('.so')) {
           const rel = path.relative(dir, full);
           results.push(evaluate({ file: ent.name, path: rel, abi: abiFromPath(rel) }, fs.readFileSync(full)));
-        } else if (/\.(apk|aab|aar)$/.test(ent.name)) {
-          const kind = ent.name.split('.').pop();
+        } else if (ARCHIVE.test(ent.name) && !/\.zip$/i.test(ent.name)) {
+          const kind = ent.name.split('.').pop().toLowerCase();
           for (const r of scanArchive(full, kind)) {
             results.push({ ...r, path: `${path.relative(dir, full)}!/${r.path}` });
           }
@@ -97,7 +121,7 @@ function scanDirectory(dir) {
 
 /**
  * Scan an input path.
- * @param {string} input  .apk, .aab, .aar, .zip, .so, or a directory
+ * @param {string} input  .apk, .aab, .apks, .aar, .zip, .so, or a directory
  * @returns {{kind: string, libraries: object[]}}
  */
 export function scan(input) {
@@ -114,5 +138,5 @@ export function scan(input) {
   if (['apk', 'aab', 'aar', 'zip', 'apks'].includes(ext)) {
     return { kind: ext, libraries: scanArchive(input, ext) };
   }
-  throw new Error(`Unsupported input: ${input} (expected .apk, .aab, .aar, .so or a directory)`);
+  throw new Error(`Unsupported input: ${input} (expected .apk, .aab, .apks, .aar, .zip, .so or a directory)`);
 }
