@@ -1,6 +1,6 @@
 {
   "name": "rn-16kb-check",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Check React Native Android builds (APK/AAB) for Google Play's 16 KB page size requirement and find which npm package ships each non-compliant native library.",
   "type": "module",
   "bin": {
@@ -41,5 +41,5 @@
   "bugs": {
     "url": "https://github.com/hanif-2000/rn-16kb-check/issues"
   },
-  "homepage": "https://github.com/hanif-2000/rn-16kb-check#readme"
+  "homepage": "https://lightcode.in"
 }
