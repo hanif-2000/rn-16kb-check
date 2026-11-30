@@ -6,16 +6,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { makeElf, makeElfSegments, makeZip, makeAxml, makeBundleConfig } from './helpers.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'bin', 'rn-16kb-check.js');
 // Loaded by path so this file can also be run against an older source tree.
-const api = await import(path.join(ROOT, 'src', 'index.js'));
-const boot = await import(path.join(ROOT, 'src', 'boot.js'));
-const packages = await import(path.join(ROOT, 'src', 'packages.js'));
+const api = await import(pathToFileURL(path.join(ROOT, 'src', 'index.js')).href); // file:// URL: Windows paths are not valid ESM specifiers
+const boot = await import(pathToFileURL(path.join(ROOT, 'src', 'boot.js')).href); // file:// URL: Windows paths are not valid ESM specifiers
+const packages = await import(pathToFileURL(path.join(ROOT, 'src', 'packages.js')).href); // file:// URL: Windows paths are not valid ESM specifiers
 const { check16k, inspectElf, markdownReport, bootCheck, BootSetupError } = api;
 const { findProblems } = boot;
 
