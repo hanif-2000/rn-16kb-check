@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- npm homepage and README now link to [LightCode](https://lightcode.in). No code changes.
+
 ## 0.2.0
 
 ### Fixed
