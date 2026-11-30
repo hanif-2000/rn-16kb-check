@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.3.0
+
+### Fixed
+- **False pass: RELRO.** A library with 16 KB `PT_LOAD` alignment passed even when its `GNU_RELRO` segment ends off a 16 KB boundary with writable data after it in the same segment, which Android's guide lists as not 16 KB compliant (it crashes on 16 KB devices). It now fails, with its own reason.
+- **Package names were missing on a fresh install.** Libraries were only matched to `.so` / `.aar` files physically inside `node_modules`, so on a project without Android build output (the usual case for an EAS or CI artifact) nothing was named. Libraries are now also matched to the package whose `CMakeLists.txt` builds them, to the package's codegen name, and to Maven artifacts in the local Gradle cache together with the package whose `build.gradle` pulls them in.
+- `node_modules` hoisted to a parent directory (monorepos) is now read.
+- `libreact_codegen_<name>.so` and `libappmodules.so` were labelled "react-native (core)". They are now attributed to the package with that codegen name, and to your app.
+- A library found in several packages named an arbitrary one in the fix hint. All are listed, in a stable order.
+- A library that matches nothing was told to "rebuild it with NDK r28+". It now says it is likely a Gradle/Maven dependency and how to find it.
+- **`--boot` blamed other apps' crashes on yours** when their package name merely started with yours (`com.app` vs `com.app.debug`), or when your package was mentioned anywhere in the crash buffer. Crash reports are now matched by process id and exact package name.
+- **`--boot` uninstalled the app before knowing the APK could be installed.** The APK's ABIs are now compared with the device first, and nothing is changed when they don't match.
+- **One unreadable archive aborted a whole directory scan** (exit 2, no file name) and hid real failures. It is now listed as an unreadable file and the rest is checked.
+- **Inputs that were silently not scanned:** an `.apks` inside a `.zip`, and `.zip` files inside a directory, are now scanned.
+- A 32-bit library in a 64-bit ABI folder was skipped as "not required". It now fails.
+- **Piped output was cut off at 64 KB** (`--json | jq` on a large app gave invalid JSON).
+- An ELF file without `PT_LOAD` segments was reported as "aligned to -", and a truncated 64-bit header leaked a raw Node error. Both are now clear read errors.
+- `--json=false` and `--all=no` turned the flag on; `--wait=` was read as 0. Flags now reject values and value options reject empty ones.
+- With `--markdown --boot`, a runtime check that could not run was not mentioned in the report.
+- Wording: "All 1 64-bit libraries", "1 of 1 libraries are".
+- Fix hints and README now give both linker flags from Android's guide (`max-page-size` and `common-page-size`), and mention `useLegacyPackaging` as the alternative to AGP 8.5.1.
+- README: the badges rendered as a heading on GitHub.
+
+### Added
+- **`.aab`: reads the zip alignment the bundle asks for** (`BundleConfig.pb`, what `bundletool dump config` prints). `PAGE_ALIGNMENT_4K` fails the check.
+- `--fail-on-empty`: exit 1 when no 64-bit library was checked (wrong file, only 32-bit libraries, everything ignored). `summary.empty` in `--json` and the API.
+- `--boot` now runs only when the static check passed; `--boot-anyway` restores the old behaviour.
+- `--no-uninstall`: keep the installed app and its data during `--boot`.
+- `--no-gradle-cache`, and `gradleHome` in the API.
+- `.zip` input is documented; riscv64 libraries are labelled.
+- `relroAligned`, `sourceKind`, `sourcePackages` and `maven` per library, and `bundle`, in `--json` and the API.
+- `CHANGELOG.md` is included in the npm package.
+
+### Changed
+- An ELF file with no `PT_LOAD` segment is now an unreadable file (`error`) instead of a failing library.
+- `inspectElf` also returns `loads`, `relro` and `relroAligned`.
+
 ## 0.2.1
 
 - npm homepage and README now link to [LightCode](https://lightcode.in). No code changes.

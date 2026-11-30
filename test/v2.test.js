@@ -309,7 +309,7 @@ else if (b[1] === 'dumpsys') console.log('    pageSizeCompat=' + (process.env.FA
 
   const wrongPage = run(dir, [apk, '--boot', '--wait', '0'], { ...env, FAKE_PAGE: '4096' });
   assert.equal(wrongPage.status, 2);
-  assert.match(wrongPage.stdout, /All 1 64-bit libraries support 16 KB pages/); // static report still printed
+  assert.match(wrongPage.stdout, /The 64-bit library supports 16 KB pages/); // static report still printed
   assert.match(wrongPage.stderr, /4096-byte memory pages/);
 
   assert.equal(run(dir, [apk, '--wait', '3']).status, 2); // --wait without --boot

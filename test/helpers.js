@@ -141,3 +141,46 @@ export function makeAxml({ pkg = 'com.example.app', utf8 = true, typedOnly = fal
   header.writeUInt32LE(8 + pool.length + el.length, 4);
   return Buffer.concat([header, pool, el]);
 }
+
+/**
+ * 64-bit little-endian ELF with explicit program headers.
+ * segments: [{ type?: 'load'|'relro', vaddr, memsz, align?, flags? }]
+ */
+export function makeElfSegments(segments, { machine = 183 } = {}) {
+  const buf = Buffer.alloc(64 + 56 * segments.length);
+  buf.writeUInt32BE(0x7f454c46, 0);
+  buf[4] = 2;
+  buf[5] = 1;
+  buf[6] = 1;
+  buf.writeUInt16LE(3, 16);
+  buf.writeUInt16LE(machine, 18);
+  buf.writeBigUInt64LE(64n, 32);
+  buf.writeUInt16LE(64, 52);
+  buf.writeUInt16LE(56, 54);
+  buf.writeUInt16LE(segments.length, 56);
+  segments.forEach((s, i) => {
+    const o = 64 + i * 56;
+    buf.writeUInt32LE(s.type === 'relro' ? 0x6474e552 : 1, o);
+    buf.writeUInt32LE(s.flags ?? 6, o + 4);
+    buf.writeBigUInt64LE(BigInt(s.vaddr), o + 16);
+    buf.writeBigUInt64LE(BigInt(s.vaddr), o + 24);
+    buf.writeBigUInt64LE(BigInt(s.memsz), o + 32);
+    buf.writeBigUInt64LE(BigInt(s.memsz), o + 40);
+    buf.writeBigUInt64LE(BigInt(s.align ?? (s.type === 'relro' ? 1 : 0x4000)), o + 48);
+  });
+  return buf;
+}
+
+/**
+ * BundleConfig.pb as bundletool writes it (bytes checked against `bundletool build-bundle` 1.18.3):
+ * BundleConfig{ bundletool{version}, optimizations{ uncompress_native_libraries{ enabled, alignment } } }.
+ * alignment: undefined (not stated) | 1 (PAGE_ALIGNMENT_4K) | 2 (PAGE_ALIGNMENT_16K)
+ */
+export function makeBundleConfig({ alignment, enabled = true } = {}) {
+  const msg = (field, body) => Buffer.concat([Buffer.from([(field << 3) | 2, body.length]), body]);
+  const varint = (field, value) => Buffer.from([field << 3, value]);
+  const version = msg(1, msg(2, Buffer.from('1.18.3')));
+  if (alignment === undefined && !enabled) return version;
+  const inner = Buffer.concat([enabled ? varint(1, 1) : Buffer.alloc(0), alignment ? varint(2, alignment) : Buffer.alloc(0)]);
+  return Buffer.concat([version, msg(2, msg(2, inner))]);
+}

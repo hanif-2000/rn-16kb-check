@@ -71,7 +71,9 @@ const THREADTIME_PID = /^\S+\s+\S+\s+(\d+)\s+\d+\s/;
  * Pick the log lines that point at the app failing to start.
  * `crash` is the crash buffer, `main` the main buffer (threadtime format),
  * both captured after launch. Only lines from the app's own process count:
- * system processes log unrelated `dlopen failed` lines all the time.
+ * system processes log unrelated `dlopen failed` lines all the time, and
+ * another app (often the same app's `.debug` variant) may crash meanwhile.
+ * The package is always matched as a whole name, never as a substring.
  * @param {{crash?: string, main?: string}} logs
  * @param {string} packageName
  * @param {string[]} [knownPids]  e.g. from `pidof`
@@ -79,41 +81,75 @@ const THREADTIME_PID = /^\S+\s+\S+\s+(\d+)\s+\d+\s/;
 export function findProblems({ crash = '', main = '' }, packageName, knownPids = []) {
   const problems = [];
   const mainLines = main.split(/\r?\n/);
+  const pkg = escapeRe(packageName);
 
   // The app's processes: from ActivityManager's "Start proc <pid>:<package>" lines, plus any known pid.
-  const startProc = new RegExp(`Start proc (\\d+):${escapeRe(packageName)}(?:[/:\\s]|$)`);
+  const startProc = new RegExp(`Start proc (\\d+):${pkg}(?:[/:\\s]|$)`);
   const pids = new Set(knownPids.filter(Boolean));
   for (const line of mainLines) {
     const m = startProc.exec(line);
     if (m) pids.add(m[1]);
   }
 
-  // The crash buffer holds whole Java / native crash reports.
-  const crashLines = crash.split(/\r?\n/).filter(Boolean);
-  if (crashLines.length && crash.includes(packageName)) {
-    problems.push(...crashLines.filter((l) => /FATAL EXCEPTION|Process:|Exception|Error|signal|Abort|dlopen/.test(l)));
+  // Lines that name the app as the crashing process: Java ("Process: <pkg>, PID: 1"),
+  // tombstone (">>> <pkg> <<<", "Cmdline: <pkg>") and libc ("pid 1 (<pkg>)") forms.
+  // "<pkg>:service" is one of the app's own processes.
+  const namesApp = new RegExp(
+    `(?:Process: ${pkg}(?::[\\w.]+)?(?:,|\\s|$)|>>> ${pkg}(?::[\\w.]+)? <<<|Cmdline: ${pkg}(?::[\\w.]+)?\\s*$|\\(${pkg}\\))`,
+  );
+
+  // The crash buffer holds whole Java / native crash reports, possibly from several
+  // processes. Group the lines by the process that logged them and keep the reports
+  // that come from the app's pid or that name the app. (A native crash is written
+  // by crash_dump under its own pid; lines without a pid form one report.)
+  const reports = new Map();
+  for (const line of crash.split(/\r?\n/).filter(Boolean)) {
+    const pid = THREADTIME_PID.exec(line)?.[1] ?? '';
+    if (!reports.has(pid)) reports.set(pid, []);
+    reports.get(pid).push(line);
+  }
+  for (const [pid, lines] of reports) {
+    if (!pids.has(pid) && !lines.some((l) => namesApp.test(l))) continue;
+    problems.push(...lines.filter((l) => /FATAL EXCEPTION|Process:|Exception|Error|signal|Abort|dlopen/.test(l)));
   }
   // Android 16+ runs misaligned apps in page-size compat mode and warns the user (logged by system_server).
-  const mismatch = new RegExp(`PageSizeMismatchDialog for package ${escapeRe(packageName)}(?:\\s|$)`);
+  const mismatch = new RegExp(`PageSizeMismatchDialog for package ${pkg}(?:\\s|$)`);
   for (const line of mainLines) if (mismatch.test(line)) problems.push(line);
 
   // Native library load failures, logged by the linker / runtime inside the app's process.
   for (const line of mainLines) {
     const pid = THREADTIME_PID.exec(line)?.[1];
     const fromApp = pid !== undefined && pids.has(pid);
-    const relevant = (fromApp && NATIVE_FAILURE.test(line)) || (FATAL_SIGNAL.test(line) && line.includes(packageName));
+    const relevant = (fromApp && NATIVE_FAILURE.test(line)) || (FATAL_SIGNAL.test(line) && (fromApp || namesApp.test(line)));
     if (relevant && !problems.includes(line)) problems.push(line);
   }
   return problems.slice(0, 25).map((l) => l.trim());
 }
 
+/** ABIs an APK has native libraries for (empty when it has none, i.e. it runs anywhere). */
+export function apkAbis(apk) {
+  const zip = openZip(apk);
+  try {
+    const abis = new Set();
+    for (const e of zip.entries) {
+      const m = /^lib\/([^/]+)\/[^/]+\.so$/.exec(e.name);
+      if (m) abis.add(m[1]);
+    }
+    return [...abis];
+  } finally {
+    zip.close();
+  }
+}
+
 /**
  * Install `apk` on a 16 KB device, launch it, wait, and report whether it is still running.
- * @param {{apk: string, packageName?: string, device?: string, seconds?: number,
+ * @param {{apk: string, packageName?: string, device?: string, seconds?: number, uninstall?: boolean,
  *          adb?: string, exec?: Function, sleep?: Function, log?: Function}} options
+ *   uninstall: false keeps an existing install and its data (`adb install -r`); the result
+ *   may then reflect page-size compat state left over from the previous build.
  */
 export async function bootCheck(options) {
-  const { apk, device, seconds = 10, log = () => {} } = options;
+  const { apk, device, seconds = 10, uninstall = true, log = () => {} } = options;
   const exec = options.exec ?? defaultExec(options.adb ?? findAdb());
   const sleep = options.sleep ?? defaultSleep;
 
@@ -154,16 +190,30 @@ export async function bootCheck(options) {
   }
   const abi = shell('getprop', 'ro.product.cpu.abi').stdout.trim() || null;
 
+  // Check the APK can be installed on this device BEFORE removing anything from it.
+  const wanted = apkAbis(apk);
+  const supported = shell('getprop', 'ro.product.cpu.abilist').stdout.trim().split(',').map((a) => a.trim()).filter(Boolean);
+  if (supported.length === 0 && abi) supported.push(abi);
+  if (wanted.length && supported.length && !wanted.some((a) => supported.includes(a))) {
+    throw new BootSetupError(
+      `The APK has native libraries for ${wanted.join(', ')} only, but ${serial} runs ${supported.join(', ')}.\n` +
+      'Nothing was changed on the device. Use a device or emulator with a matching ABI, or an APK built for it.',
+    );
+  }
+
   // Start from a clean install: Android keeps an app's page-size compat state
   // across `install -r`, which would make a fixed build look broken (and the reverse).
   const existing = shell('pm', 'path', packageName);
-  if (existing.status === 0 && /package:/.test(existing.stdout)) {
+  const installed = existing.status === 0 && /package:/.test(existing.stdout);
+  if (installed && uninstall) {
     log(`Uninstalling the existing ${packageName} from ${serial} for a clean install (its data on that device is removed)…`);
     adb('uninstall', packageName);
+  } else if (installed) {
+    log(`Keeping the existing ${packageName} on ${serial} (--no-uninstall): page-size compat state from the previous build may carry over.`);
   }
 
   log(`Installing ${path.basename(apk)} on ${serial} (${abi ?? 'unknown ABI'}, 16 KB pages)…`);
-  const install = adb('install', '-t', apk);
+  const install = uninstall ? adb('install', '-t', apk) : adb('install', '-r', '-t', apk);
   if (install.status !== 0 || !/Success/.test(install.stdout)) {
     throw new BootSetupError(`adb install failed:\n${(install.stdout + install.stderr).trim()}`);
   }
@@ -188,7 +238,7 @@ export async function bootCheck(options) {
   const pids = pid.status === 0 ? pid.stdout.trim().split(/\s+/).filter(Boolean) : [];
   const alive = pids.length > 0;
   const problems = findProblems(
-    { crash: adb('logcat', '-d', '-b', 'crash').stdout, main: adb('logcat', '-d', '-v', 'threadtime').stdout },
+    { crash: adb('logcat', '-d', '-b', 'crash', '-v', 'threadtime').stdout, main: adb('logcat', '-d', '-v', 'threadtime').stdout },
     packageName,
     pids,
   );
@@ -200,6 +250,7 @@ export async function bootCheck(options) {
 
   return {
     device: serial, abi, pageSize, packageName, seconds, alive, compatMode, pageSizeCompat, problems,
+    cleanInstall: uninstall || !installed,
     ok: alive && !compatMode && problems.length === 0,
   };
 }
