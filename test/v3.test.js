@@ -426,7 +426,8 @@ else if (b[1] === 'dumpsys') console.log('    pageSizeCompat=0');
 // ---- W10 / packaging -------------------------------------------------------
 
 test('README badges are not turned into a heading; CHANGELOG ships in the package', () => {
-  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  // Windows checkouts may use CRLF; compare with LF line endings.
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
   // a line of text directly above "---" is a setext heading in Markdown
   assert.doesNotMatch(readme, /^[^\n-][^\n]*\n---\s*$/m);
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
