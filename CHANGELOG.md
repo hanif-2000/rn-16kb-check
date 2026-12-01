@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+### Docs
+- README links the browser version of the check, [lightcode.in/tools/16kb-check](https://lightcode.in/tools/16kb-check): the same rules, run locally in the browser with no upload.
+
 ## 0.3.0
 
 ### Fixed
