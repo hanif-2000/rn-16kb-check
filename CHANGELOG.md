@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2
+
+### Added
+- TypeScript types for the programmatic API (`src/index.d.ts`): `check16k` and its result (`summary`, each library's `status`, `zipAligned`, `relroAligned`, `abiMismatch`, `source` / `sourceKind` / `sourcePackages` / `maven`, `bundle`), `inspectElf`, `isAligned16k`, `isRelroAligned16k`, `PAGE_16K`, `openZip`, `readPackageName`, `readBundleConfig`, `bootCheck`, `BootSetupError`, `packageNameFromApk`, `summarize` and `markdownReport`. `package.json` points `types` and `exports` at them.
+
 ## 0.3.1
 
 ### Docs
