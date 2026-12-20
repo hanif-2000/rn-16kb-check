@@ -7,7 +7,7 @@
 > ### 💼 Built by Hanif Mohammad — React Native & full-stack developer
 > **Top Rated Plus on Upwork · 100% Job Success.** Need a React Native / Expo app built, fixed, or shipped reliably?
 >
-> **[→ Hire me on Upwork](https://www.upwork.com/freelancers/~01b46f78c173c3ba9b)**  ·  **[→ Portfolio](https://hanif-2000.github.io)**  ·  **[→ LightCode](https://lightcode.in)**
+> **[→ Hire me on Upwork](https://www.upwork.com/freelancers/~01b46f78c173c3ba9b)**  ·  **[→ Portfolio](https://hanif-2000.github.io?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check)**  ·  **[→ LightCode](https://lightcode.in?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check)**
 >
 > **🛠 Fix it for me:** build failing the 16 KB check? I'll fix it for you at a fixed price (from $99), usually within 48 hours. **[Message me on Upwork](https://www.upwork.com/freelancers/~01b46f78c173c3ba9b)**.
 >
@@ -21,7 +21,7 @@ Check a React Native Android build for **Google Play's 16 KB page size requireme
 npx rn-16kb-check android/app/build/outputs/bundle/release/app-release.aab
 ```
 
-**No terminal handy?** Drop an APK or AAB into the **[browser version at lightcode.in/tools/16kb-check](https://lightcode.in/tools/16kb-check)** — the same checks, and the file never leaves your computer. (Only this CLI can tell you which npm package ships each library.)
+**No terminal handy?** Drop an APK or AAB into the **[browser version at lightcode.in/tools/16kb-check](https://lightcode.in/tools/16kb-check?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check)** — the same checks, and the file never leaves your computer. (Only this CLI can tell you which npm package ships each library.)
 
 - Reads your **AAB, APK, `.apks`, AAR**, a **.zip** of them (a CI artifact), a folder or a single **.so** — no Android SDK, NDK or `zipalign` needed
 - Checks every 64-bit native library's **ELF `PT_LOAD` segment alignment** (`p_align` ≥ `0x4000`) and **RELRO** placement, the **zip alignment** of uncompressed libraries in APKs, and the zip alignment an **AAB** asks for
@@ -201,11 +201,11 @@ For the full background, see Android's guide: [Support 16 KB page sizes](https:/
 
 - [rn-firebase-notifications-kit](https://www.npmjs.com/package/rn-firebase-notifications-kit) — Firebase push notifications for React Native in two calls, plus a doctor command that checks your native setup.
 - [rn-privacy-manifest-check](https://www.npmjs.com/package/rn-privacy-manifest-check) — Find which packages use Apple's required-reason APIs and check your PrivacyInfo.xcprivacy declares them.
-- [eas-config-check](https://www.npmjs.com/package/eas-config-check) — Catch Expo / EAS config mismatches (projectId, bundle IDs, updates URL) before they break a build. Also [runs in the browser](https://lightcode.in/tools/eas-config-check).
+- [eas-config-check](https://www.npmjs.com/package/eas-config-check) — Catch Expo / EAS config mismatches (projectId, bundle IDs, updates URL) before they break a build. Also [runs in the browser](https://lightcode.in/tools/eas-config-check?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check).
 - [use-timezone-overlap](https://www.npmjs.com/package/use-timezone-overlap) — A React / React Native hook that shows your working hours in the visitor's time zone.
 - [react-native-step-loader](https://www.npmjs.com/package/react-native-step-loader) — A blocking modal for multi-step async work, with progress, slow-step warnings and retry from the failed step.
 
-All packages, with download counts: [hanif-2000.github.io/open-source](https://hanif-2000.github.io/open-source/). Built by [LightCode](https://lightcode.in).
+All packages, with download counts: [hanif-2000.github.io/open-source](https://hanif-2000.github.io/open-source/?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check). Built by [LightCode](https://lightcode.in?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check).
 
 ## Sponsors
 
@@ -219,4 +219,4 @@ This tool is free and MIT-licensed. Sponsorship pays for keeping it up to date w
 
 ## License
 
-MIT © [Hanif Mohammad](https://hanif-2000.github.io)
+MIT © [Hanif Mohammad](https://hanif-2000.github.io?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check)
