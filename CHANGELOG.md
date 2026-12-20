@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.4
+
+### Docs
+
+- README links to lightcode.in and hanif-2000.github.io now carry `utm_source=npm` tags, so visits that come from the README can be counted. No code changes.
+
 ## 0.3.3
 
 ### Docs
