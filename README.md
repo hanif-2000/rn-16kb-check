@@ -23,6 +23,8 @@ npx rn-16kb-check android/app/build/outputs/bundle/release/app-release.aab
 
 **No terminal handy?** Drop an APK or AAB into the **[browser version at lightcode.in/tools/16kb-check](https://lightcode.in/tools/16kb-check?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check)** — the same checks, and the file never leaves your computer. (Only this CLI can tell you which npm package ships each library.)
 
+**Want the full walkthrough?** Read the guide: [Google Play's 16 KB page size rule for React Native: find the library that fails, then fix it](https://lightcode.in/blog/react-native-16kb-page-size-fix?utm_source=npm&utm_medium=readme&utm_campaign=rn-16kb-check).
+
 - Reads your **AAB, APK, `.apks`, AAR**, a **.zip** of them (a CI artifact), a folder or a single **.so** — no Android SDK, NDK or `zipalign` needed
 - Checks every 64-bit native library's **ELF `PT_LOAD` segment alignment** (`p_align` ≥ `0x4000`) and **RELRO** placement, the **zip alignment** of uncompressed libraries in APKs, and the zip alignment an **AAB** asks for
 - Names the **npm package** behind each failing library: prebuilt `.so` / `.aar` files in `node_modules`, libraries a package builds from source (its `CMakeLists.txt` and codegen name), and Maven artifacts a package pulls in (looked up in your local Gradle cache)
