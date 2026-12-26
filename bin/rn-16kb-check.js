@@ -50,8 +50,9 @@ Runtime check (APK only, needs adb)
 
 Exit codes
   0  every 64-bit library is 16 KB compatible (and the app booted, with --boot)
-  1  a library is not compatible or could not be read, the app failed to boot,
-     or nothing was checked and --fail-on-empty was given
+  1  a library is not compatible or could not be read, an .aab asks for 4 KB
+     zip alignment, the app failed to boot, or nothing was checked and
+     --fail-on-empty was given
   2  usage error, unreadable input, or the runtime check could not run
 
 Examples
@@ -79,10 +80,10 @@ function parse(argv) {
 
     if (a === '-h') opts.help = true;
     else if (a === '-v') opts.version = true;
-    else if (flags[a]) {
+    else if (Object.hasOwn(flags, a)) {
       if (inline !== undefined) throw new Error(`${a} does not take a value`);
       opts[flags[a]] = true;
-    } else if (withValue[a]) {
+    } else if (Object.hasOwn(withValue, a)) {
       const v = inline ?? value(++i, a);
       if (v === '') throw new Error(`${a} needs a value`);
       if (a === '--ignore') opts.ignore.push(v);

@@ -35,6 +35,17 @@ function u64(buf, offset) {
 export function openZip(source) {
   const isBuffer = Buffer.isBuffer(source);
   const fd = isBuffer ? null : fs.openSync(source, 'r');
+  try {
+    return readZip(source, isBuffer, fd);
+  } catch (err) {
+    if (fd !== null) fs.closeSync(fd); // a broken archive must not leave the file open
+    // Reads past the end of a damaged archive surface as RangeErrors from Buffer; say what is wrong instead.
+    if (err instanceof RangeError) throw new Error('Corrupt ZIP archive (its directory points outside the file)');
+    throw err;
+  }
+}
+
+function readZip(source, isBuffer, fd) {
   const size = isBuffer ? source.length : fs.fstatSync(fd).size;
   const read = (pos, len) =>
     isBuffer ? source.subarray(pos, Math.min(pos + len, size)) : readAt(fd, pos, len);
@@ -43,13 +54,16 @@ export function openZip(source) {
   const tailLen = Math.min(size, 22 + 0xffff);
   const tail = read(size - tailLen, tailLen);
   let eocd = -1;
+  // The real record's comment runs exactly to the end of the file; the same four bytes inside
+  // an archive comment do not. Fall back to the last signature if none fits (a truncated comment).
+  let fallback = -1;
   for (let i = tail.length - 22; i >= 0; i--) {
-    if (tail.readUInt32LE(i) === SIG_EOCD) { eocd = i; break; }
+    if (tail.readUInt32LE(i) !== SIG_EOCD) continue;
+    if (i + 22 + tail.readUInt16LE(i + 20) === tail.length) { eocd = i; break; }
+    if (fallback < 0) fallback = i;
   }
-  if (eocd < 0) {
-    if (fd !== null) fs.closeSync(fd);
-    throw new Error('Not a ZIP archive (no end-of-central-directory record)');
-  }
+  if (eocd < 0) eocd = fallback;
+  if (eocd < 0) throw new Error('Not a ZIP archive (no end-of-central-directory record)');
 
   let count = tail.readUInt16LE(eocd + 10);
   let cdSize = tail.readUInt32LE(eocd + 12);
@@ -104,7 +118,7 @@ export function openZip(source) {
   function dataOffset(entry) {
     if (entry._dataOffset !== undefined) return entry._dataOffset;
     const lh = read(entry.localHeaderOffset, 30);
-    if (lh.readUInt32LE(0) !== SIG_LOCAL) throw new Error(`Corrupt local header for ${entry.name}`);
+    if (lh.length < 30 || lh.readUInt32LE(0) !== SIG_LOCAL) throw new Error(`Corrupt local header for ${entry.name}`);
     entry._dataOffset = entry.localHeaderOffset + 30 + lh.readUInt16LE(26) + lh.readUInt16LE(28);
     return entry._dataOffset;
   }

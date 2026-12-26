@@ -92,8 +92,11 @@ export function cmakeLibraryNames(text) {
 
   const names = new Set();
   for (const m of src.matchAll(/\badd_library\s*\(\s*("[^"]*"|[^\s)]+)([^)]*)/gi)) {
-    const kind = m[2].trim().split(/\s+/).slice(0, 2).join(' ');
-    if (/\b(STATIC|INTERFACE|OBJECT|IMPORTED|ALIAS)\b/i.test(kind)) continue; // not a .so this package builds
+    // The library type is the token right after the name, and CMake keywords are upper-case only:
+    // `add_library(foo SHARED static.cpp)` builds a .so, whatever its sources are called.
+    // (`add_library(foo SHARED IMPORTED)` is a prebuilt one: IMPORTED follows the type.)
+    const [type = '', second = ''] = m[2].trim().split(/\s+/);
+    if (/^(STATIC|INTERFACE|OBJECT|IMPORTED|ALIAS)$/.test(type) || second === 'IMPORTED') continue; // not a .so this package builds
     const name = resolve(unquote(m[1]));
     if (valid(name)) names.add(name);
   }
@@ -134,6 +137,23 @@ export function buildPackageIndex(projectDir) {
     }
   };
 
+  // Linked packages (yarn / npm / pnpm workspaces, `npm link`, `link:`) are symlinks in node_modules
+  // to folders outside it. Each such folder is read once; links that stay inside a node_modules
+  // (pnpm's .pnpm store) are skipped, because the real copies there are read anyway.
+  const linked = new Set();
+  const linkTarget = (full, root) => {
+    try {
+      const real = fs.realpathSync(full);
+      if (!fs.statSync(real).isDirectory() || linked.has(real)) return null;
+      const rootReal = fs.realpathSync(root);
+      if (real === rootReal || real.startsWith(rootReal + path.sep)) return null;
+      linked.add(real);
+      return real;
+    } catch {
+      return null; // dangling link
+    }
+  };
+
   for (const nodeModules of roots) {
     const stack = [{ dir: nodeModules, inBuild: false }];
     while (stack.length) {
@@ -145,8 +165,14 @@ export function buildPackageIndex(projectDir) {
         continue;
       }
       for (const d of dirents) {
-        if (d.isSymbolicLink()) continue; // avoid loops (pnpm keeps real copies in .pnpm)
         const full = path.join(dir, d.name);
+        if (d.isSymbolicLink()) {
+          // Only a package link: node_modules/<name> or node_modules/@scope/<name>.
+          const parent = path.basename(dir);
+          const isPackageSlot = parent === 'node_modules' || (parent.startsWith('@') && path.basename(path.dirname(dir)) === 'node_modules');
+          if (isPackageSlot && linkTarget(full, nodeModules)) stack.push({ dir: full, inBuild: false });
+          continue;
+        }
         if (d.isDirectory()) {
           if (SKIP_DIRS.has(d.name)) continue;
           // A nested node_modules starts a fresh package context.
@@ -160,7 +186,7 @@ export function buildPackageIndex(projectDir) {
             try {
               const zip = openZip(full);
               for (const e of zip.entries) {
-                if (e.name.endsWith('.so')) add(target, path.posix.basename(e.name), pkg);
+                if (e.name.endsWith('.so')) add(target, e.name.split(/[\\/]/).pop(), pkg);
               }
               zip.close();
             } catch {
@@ -224,7 +250,7 @@ export function buildMavenIndex(gradleHome = process.env.GRADLE_USER_HOME || pat
               const zip = openZip(path.join(dir, f));
               for (const e of zip.entries) {
                 if (!e.name.endsWith('.so')) continue;
-                const lib = path.posix.basename(e.name);
+                const lib = e.name.split(/[\\/]/).pop();
                 if (!libs.has(lib)) libs.set(lib, new Set());
                 libs.get(lib).add(`${group}:${artifact}`);
               }
