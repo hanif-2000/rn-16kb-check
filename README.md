@@ -130,6 +130,45 @@ To get a table in the GitHub Actions run summary as well:
 - run: npx rn-16kb-check android/app/build/outputs/bundle/release/app-release.aab --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
+### GitHub Action
+
+The repository is also a GitHub Action. It runs the same CLI with the Node.js that is already on the runner, so there is no install step:
+
+```yaml
+name: 16 KB check
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: cd android && ./gradlew bundleRelease
+      - uses: hanif-2000/rn-16kb-check@main
+        with:
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          summary: true
+```
+
+`@main` follows the latest code. To pin it, use a commit SHA in its place.
+
+| Input | Description |
+| --- | --- |
+| `path` | File or folder to check. Required |
+| `project` | React Native project root used to name packages (`--project`). Default: the working directory |
+| `ignore` | Libraries to skip (`--ignore`), one pattern per line |
+| `fail-on-empty` | Fail when no 64-bit library was checked at all (`--fail-on-empty`). Default: `true`, unlike the CLI |
+| `all` | Also list passing libraries (`--all`). Default: `false` |
+| `no-gradle-cache` | Don't read the local Gradle cache (`--no-gradle-cache`). Default: `false` |
+| `summary` | Print the report as Markdown and append it to the job summary (`--markdown`). Default: `false` |
+| `args` | Any other CLI options, split on spaces and line breaks (quotes are not interpreted), e.g. `--boot --wait 20` |
+
+The step ends with the CLI's exit code (see the table above), so it fails the job on a library that is not compatible. Packages can only be named when `node_modules` is installed in the job. On a self-hosted runner, Node.js 18 or newer has to be on the `PATH`.
+
 ### Expo
 
 The tool reads the build output, so it works the same for Expo apps. Run it on the `.aab` or `.apk` from `eas build` (downloaded from the build page, or from `eas build --local`), from the project root so packages can be named.

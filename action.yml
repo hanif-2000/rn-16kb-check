@@ -1,0 +1,96 @@
+name: rn-16kb-check
+description: Check an Android build (AAB, APK, .apks, AAR, .so, a .zip or a folder) for Google Play's 16 KB page size requirement.
+author: Hanif Mohammad
+
+inputs:
+  path:
+    description: File or folder to check (.aab, .apk, .apks, .aar, .so, a .zip of these, or a folder). Relative paths start at the workspace.
+    required: true
+  project:
+    description: React Native project root used to map libraries to npm packages (--project). Default is the working directory.
+    required: false
+    default: ''
+  ignore:
+    description: Libraries to skip, by file name or path, * wildcard (--ignore). One pattern per line.
+    required: false
+    default: ''
+  fail-on-empty:
+    description: Fail when no 64-bit library was checked at all, for example on a wrong path (--fail-on-empty). On by default here; the CLI itself has it off.
+    required: false
+    default: 'true'
+  all:
+    description: List passing libraries too (--all).
+    required: false
+    default: 'false'
+  no-gradle-cache:
+    description: Do not read the local Gradle cache to name Maven artifacts (--no-gradle-cache).
+    required: false
+    default: 'false'
+  summary:
+    description: Print the report as Markdown (--markdown) and append it to the job summary.
+    required: false
+    default: 'false'
+  args:
+    description: Extra CLI arguments, split on spaces and line breaks (quotes are not interpreted), for example "--boot --wait 20".
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Run rn-16kb-check
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_FAIL_ON_EMPTY: ${{ inputs.fail-on-empty }}
+        INPUT_ALL: ${{ inputs.all }}
+        INPUT_NO_GRADLE_CACHE: ${{ inputs.no-gradle-cache }}
+        INPUT_SUMMARY: ${{ inputs.summary }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: |
+        # Inputs arrive as environment variables and are passed on as separate arguments.
+        set +e
+        set -f
+
+        is_on() {
+          case "$2" in
+            true) return 0 ;;
+            false | '') return 1 ;;
+            *) echo "rn-16kb-check: input '$1' must be true or false, got '$2'" >&2; exit 2 ;;
+          esac
+        }
+
+        if [ -z "$INPUT_PATH" ]; then
+          echo "rn-16kb-check: input 'path' is required" >&2
+          exit 2
+        fi
+        # A path that starts with "-" would be read as an option.
+        case "$INPUT_PATH" in
+          -*) INPUT_PATH="./$INPUT_PATH" ;;
+        esac
+
+        args=("$INPUT_PATH")
+        if [ -n "$INPUT_PROJECT" ]; then args+=("--project=$INPUT_PROJECT"); fi
+        while IFS= read -r pattern || [ -n "$pattern" ]; do
+          pattern="${pattern%$'\r'}"
+          if [ -n "$pattern" ]; then args+=("--ignore=$pattern"); fi
+        done <<< "$INPUT_IGNORE"
+        if is_on fail-on-empty "$INPUT_FAIL_ON_EMPTY"; then args+=(--fail-on-empty); fi
+        if is_on all "$INPUT_ALL"; then args+=(--all); fi
+        if is_on no-gradle-cache "$INPUT_NO_GRADLE_CACHE"; then args+=(--no-gradle-cache); fi
+        for extra in $INPUT_ARGS; do
+          extra="${extra%$'\r'}"
+          if [ -n "$extra" ]; then args+=("$extra"); fi
+        done
+
+        cli="$GITHUB_ACTION_PATH/bin/rn-16kb-check.js"
+        if is_on summary "$INPUT_SUMMARY"; then
+          node "$cli" "${args[@]}" --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+          status=${PIPESTATUS[0]}
+        else
+          node "$cli" "${args[@]}"
+          status=$?
+        fi
+        exit "$status"

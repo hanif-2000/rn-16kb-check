@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.0
+
+### Added
+
+- **GitHub Action:** the repository can now be used as a step, `uses: hanif-2000/rn-16kb-check@main`. It runs the same CLI from the checked-out action, so there is nothing to install. Inputs: `path`, `project`, `ignore`, `fail-on-empty` (on by default in the action), `all`, `no-gradle-cache`, `summary` (appends the Markdown report to the job summary) and `args` for any other option. The step's exit code is the CLI's. See "GitHub Action" in the README.
+- `package.json` can be read through the package's `exports` (`rn-16kb-check/package.json`).
+
+### Changed
+
+- CI also runs the tests on Node 24.
+
+No changes to the CLI or to `check16k()`.
+
 ## 0.3.6
 
 ### Fixed
