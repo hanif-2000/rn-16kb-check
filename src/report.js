@@ -129,16 +129,17 @@ function hint(l) {
 
 function bundleLines(bundle) {
   if (!bundle) return [];
+  const where = bundle.path ? ` ${bundle.path}` : ''; // named when it sits inside a .zip or a folder
   if (bundle.pageAlignment === '4K') {
     return [
-      red('✖ The bundle asks for 4 KB zip alignment (PAGE_ALIGNMENT_4K in BundleConfig.pb), so the APKs generated from it will not be 16 KB zip-aligned.'),
+      red(`✖ The bundle${where} asks for 4 KB zip alignment (PAGE_ALIGNMENT_4K in BundleConfig.pb), so the APKs generated from it will not be 16 KB zip-aligned.`),
       dim('  Build it with Android Gradle Plugin 8.5.1+, or package libraries compressed (jniLibs.useLegacyPackaging = true).'),
     ];
   }
   if (bundle.pageAlignment === 'unspecified') {
-    return [dim('The bundle does not state a page alignment (BundleConfig.pb), so the zip alignment of the generated APKs is up to bundletool. To check it, run this on the .apks from `bundletool build-apks`.')];
+    return [dim(`The bundle${where} does not state a page alignment (BundleConfig.pb), so the zip alignment of the generated APKs is up to bundletool. To check it, run this on the .apks from \`bundletool build-apks\`.`)];
   }
-  return [dim(`The bundle asks for ${bundle.pageAlignment.replace('K', ' KB')} zip alignment in the generated APKs (BundleConfig.pb).`)];
+  return [dim(`The bundle${where} asks for ${bundle.pageAlignment.replace('K', ' KB')} zip alignment in the generated APKs (BundleConfig.pb).`)];
 }
 
 function summaryLines(s, kind) {
@@ -193,9 +194,9 @@ export function printReport({ input, kind, libraries, bundle }, { all = false } 
   if (s.ignored) extra.push(`${s.ignored} ignored`);
   if (!all && s.passing) extra.push(`${s.passing} passing hidden — use --all to list them`);
   if (extra.length) out.push(dim(extra.join(' · ')));
-  if (kind === 'aab') {
-    if (bundle) out.push(...bundleLines(bundle));
-    else if (s.checked > 0) out.push(dim('Zip alignment is set when APKs are generated from the bundle. To check it too, run this on the .apks from `bundletool build-apks`.'));
+  if (bundle) out.push(...bundleLines(bundle));
+  else if (kind === 'aab') {
+    if (s.checked > 0) out.push(dim('Zip alignment is set when APKs are generated from the bundle. To check it too, run this on the .apks from `bundletool build-apks`.'));
   }
 
   console.log(out.join('\n'));
@@ -248,7 +249,7 @@ export function markdownReport({ input, kind, libraries, bundle, boot }) {
   if (s.skipped) extra.push(`${s.skipped} 32-bit skipped`);
   if (s.ignored) extra.push(`${s.ignored} ignored`);
   out.push(extra.join(' · '));
-  if (kind === 'aab' && bundle) out.push('', ...bundleLines(bundle).map(plain));
+  if (bundle) out.push('', ...bundleLines(bundle).map(plain));
 
   if (boot) {
     out.push('', '### Runtime check (16 KB device)', '');

@@ -54,7 +54,12 @@ const ARCHIVE = /\.(apk|aab|aar|apks|zip)$/i;
 const NESTED = { apks: /\.apk$/i, zip: ARCHIVE };
 const MAX_DEPTH = 4;
 
-function scanArchive(source, kind, depth = 0, bundles = []) {
+// File name of a zip entry. Archives written on Windows by some tools use "\\" between folders.
+const entryBase = (name) => name.split(/[\\/]/).pop();
+
+// `label` is how this archive is named in the report ('' for the input itself); it tells
+// bundles apart when a .zip or a folder holds several .aab files.
+function scanArchive(source, kind, depth = 0, bundles = [], label = '') {
   const zip = openZip(source);
   const results = [];
   try {
@@ -63,10 +68,10 @@ function scanArchive(source, kind, depth = 0, bundles = []) {
 
       // An archive inside the archive (e.g. splits/base-arm64_v8a.apk in an .apks).
       if (NESTED[kind]?.test(entry.name)) {
-        const fail = (message) => results.push({ file: path.posix.basename(entry.name), path: entry.name, abi: null, status: 'error', error: message });
+        const fail = (message) => results.push({ file: entryBase(entry.name), path: entry.name, abi: null, status: 'error', error: message });
         if (depth >= MAX_DEPTH) { fail('Archives nested too deeply to scan'); continue; }
         try {
-          for (const r of scanArchive(zip.extract(entry), kindOf(entry.name), depth + 1, bundles)) {
+          for (const r of scanArchive(zip.extract(entry), kindOf(entry.name), depth + 1, bundles, label ? `${label}!/${entry.name}` : entry.name)) {
             results.push({ ...r, path: `${entry.name}!/${r.path}` });
           }
         } catch (err) {
@@ -76,7 +81,7 @@ function scanArchive(source, kind, depth = 0, bundles = []) {
       }
       if (kind === 'aab' && entry.name === 'BundleConfig.pb') {
         try {
-          bundles.push(readBundleConfig(zip.extract(entry)));
+          bundles.push({ ...readBundleConfig(zip.extract(entry)), ...(label ? { path: label } : {}) });
         } catch {
           // unreadable config: zip alignment of the bundle stays unknown
         }
@@ -85,7 +90,7 @@ function scanArchive(source, kind, depth = 0, bundles = []) {
       if (!entry.name.endsWith('.so')) continue;
 
       const base = {
-        file: path.posix.basename(entry.name),
+        file: entryBase(entry.name),
         path: entry.name,
         abi: abiFromPath(entry.name),
         compressed: entry.method !== 0,
@@ -112,25 +117,47 @@ function scanArchive(source, kind, depth = 0, bundles = []) {
   return results;
 }
 
+const toPosix = (p) => (path.sep === '\\' ? p.split(path.sep).join('/') : p);
+
+// The bundle that decides the result: one that asks for 4 KB alignment if there is any, else the first.
+const pickBundle = (bundles) => bundles.find((b) => b.pageAlignment === '4K') ?? bundles[0];
+
 function scanDirectory(dir, bundles) {
   const results = [];
   const stack = [dir];
   while (stack.length) {
     const d = stack.pop();
-    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+    let dirents;
+    try {
+      dirents = fs.readdirSync(d, { withFileTypes: true });
+    } catch (err) {
+      if (d === dir) throw err; // the input itself: a usage error
+      // One unreadable folder must not hide the libraries around it.
+      results.push({ file: path.basename(d), path: toPosix(path.relative(dir, d)), abi: null, status: 'error', error: err.message });
+      continue;
+    }
+    for (const ent of dirents) {
       if (ent.isSymbolicLink()) continue;
       const full = path.join(d, ent.name);
       if (ent.isDirectory()) {
         if (ent.name === 'node_modules' || ent.name === '.git') continue;
         stack.push(full);
       } else if (ent.isFile()) {
-        const rel = path.relative(dir, full);
+        const rel = toPosix(path.relative(dir, full)); // "/" on every OS, so --ignore patterns are portable
         if (ent.name.endsWith('.so')) {
-          results.push(evaluate({ file: ent.name, path: rel, abi: abiFromPath(rel) }, fs.readFileSync(full)));
+          const base = { file: ent.name, path: rel, abi: abiFromPath(rel) };
+          let buf;
+          try {
+            buf = fs.readFileSync(full);
+          } catch (err) {
+            results.push({ ...base, status: 'error', error: err.message });
+            continue;
+          }
+          results.push(evaluate(base, buf));
         } else if (ARCHIVE.test(ent.name)) {
           // One unreadable archive must not hide the libraries around it.
           try {
-            for (const r of scanArchive(full, kindOf(ent.name), 0, bundles)) {
+            for (const r of scanArchive(full, kindOf(ent.name), 0, bundles, rel)) {
               results.push({ ...r, path: `${rel}!/${r.path}` });
             }
           } catch (err) {
@@ -147,12 +174,16 @@ function scanDirectory(dir, bundles) {
  * Scan an input path.
  * @param {string} input  .apk, .aab, .apks, .aar, .zip, .so, or a directory
  * @returns {{kind: string, libraries: object[], bundle?: object}}
- *   bundle: for an .aab, the zip alignment its BundleConfig.pb asks for.
+ *   bundle: the zip alignment an .aab's BundleConfig.pb asks for. For a .zip or a directory
+ *   holding .aab files it is the one asking for 4 KB if any does (with its `path`), else the first.
  */
 export function scan(input) {
   const stat = fs.statSync(input);
   const bundles = [];
-  if (stat.isDirectory()) return { kind: 'directory', libraries: scanDirectory(input, bundles) };
+  if (stat.isDirectory()) {
+    const libraries = scanDirectory(input, bundles);
+    return bundles.length ? { kind: 'directory', libraries, bundle: pickBundle(bundles) } : { kind: 'directory', libraries };
+  }
 
   const ext = path.extname(input).toLowerCase().slice(1);
   if (ext === 'so') {
@@ -163,7 +194,7 @@ export function scan(input) {
   }
   if (['apk', 'aab', 'aar', 'zip', 'apks'].includes(ext)) {
     const libraries = scanArchive(input, ext, 0, bundles);
-    return ext === 'aab' && bundles.length ? { kind: ext, libraries, bundle: bundles[0] } : { kind: ext, libraries };
+    return bundles.length ? { kind: ext, libraries, bundle: pickBundle(bundles) } : { kind: ext, libraries };
   }
   throw new Error(`Unsupported input: ${input} (expected .apk, .aab, .apks, .aar, .zip, .so or a directory)`);
 }

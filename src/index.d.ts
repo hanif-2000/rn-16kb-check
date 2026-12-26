@@ -68,6 +68,8 @@ export interface BundleConfig {
   /** Zip alignment of the APKs generated from the bundle. "4K" fails the check. */
   pageAlignment: 'unspecified' | '4K' | '16K' | '64K';
   uncompressNativeLibraries: boolean;
+  /** Where the bundle sits when it was found inside a .zip or a directory; absent for an .aab input. */
+  path?: string;
 }
 
 export interface Summary {
@@ -105,7 +107,10 @@ export interface Check16kResult {
   kind: InputKind;
   summary: Summary;
   libraries: Library[];
-  /** Only for an .aab with a readable BundleConfig.pb. */
+  /**
+   * For an .aab with a readable BundleConfig.pb. For a .zip or a directory that holds .aab files:
+   * the bundle that asks for 4 KB alignment if any does, else the first one found (with its `path`).
+   */
   bundle?: BundleConfig;
 }
 

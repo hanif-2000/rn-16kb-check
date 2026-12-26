@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.6
+
+### Fixed
+
+- **False pass:** an `.aab` that asks for 4 KB zip alignment (`PAGE_ALIGNMENT_4K`) was only reported when the `.aab` itself was the input. Inside a `.zip` (a CI artifact) or a folder the check was skipped and the run could exit 0. It now fails there too, and the message names the bundle. If several bundles are found, one asking for 4 KB decides the result.
+- Libraries from packages **linked** into `node_modules` (yarn / npm / pnpm workspaces, `npm link`, `link:`) were never mapped to their package and were described as a likely Gradle dependency. Linked package folders are now read.
+- `CMakeLists.txt`: `add_library(foo SHARED static.cpp)` or `… src/interface.cpp` was taken for a static / interface library because of the source file name, so the package was not named for `libfoo.so`.
+- Zip entries written with `\` between folders (PowerShell 5.1 `Compress-Archive`, old .NET) got the whole path as their file name, so they had no package and `--ignore libfoo.so` did not match.
+- A file or sub-folder that cannot be read no longer stops a folder scan with exit 2: it is listed as an error and everything else is still checked (exit 1), as the README says.
+- A damaged archive is reported as "Corrupt ZIP archive" in place of a raw Node `RangeError`, and its file handle is closed.
+- An archive comment containing the bytes of an end-of-directory signature made the archive look empty (exit 0).
+- An input named `constructor`, `toString` and the like was treated as an option.
+- Paths in a folder scan use `/` on Windows too, so `--ignore` patterns and JSON output are the same on every OS.
+
+### Changed
+
+- `bundle` in the JSON output and in `check16k()` can now be present for `.zip` and folder inputs, with a `path` saying which bundle it is.
+- `--help` lists the 4 KB bundle case under exit code 1.
+
 ## 0.3.5
 
 ### Docs
